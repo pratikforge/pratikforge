@@ -47,6 +47,9 @@ def measure_text(font: TTFont, text: str, font_size: float, letter_spacing: floa
     return total
 
 
+_GLYPH_DEFS: dict[str, str] = {}
+
+
 def text_to_paths(
     font: TTFont,
     text: str,
@@ -72,7 +75,7 @@ def text_to_paths(
     else:
         cursor_x = x
 
-    paths = []
+    uses = []
     for ch in text:
         gname = cmap.get(ord(ch))
         if gname is None:
@@ -82,13 +85,17 @@ def text_to_paths(
         glyph_set[gname].draw(pen)
         d = pen.getCommands()
         if d:
-            paths.append(
-                f'<path d="{d}" transform="translate({cursor_x:.2f},{y:.2f}) scale({scale:.6f},{-scale:.6f})"/>'
+            gid = _GLYPH_DEFS.get(d)
+            if gid is None:
+                gid = f"g{len(_GLYPH_DEFS)}"
+                _GLYPH_DEFS[d] = gid
+            uses.append(
+                f'<use href="#{gid}" transform="translate({cursor_x:.2f},{y:.2f}) scale({scale:.6f},{-scale:.6f})"/>'
             )
         cursor_x += adv * scale + letter_spacing
 
     op_attr = f' fill-opacity="{opacity:.2f}"' if opacity < 1.0 else ""
-    return f'<g fill="{fill}"{op_attr}>\n    ' + "\n    ".join(paths) + "\n  </g>"
+    return f'<g fill="{fill}"{op_attr}>' + "".join(uses) + "</g>"
 
 
 THEMES = {
@@ -151,6 +158,7 @@ def _smooth_bezier(points: list[tuple[float, float]]) -> str:
 
 
 def build_studio_svg(theme: str, stats: dict) -> str:
+    _GLYPH_DEFS.clear()
     p = THEMES[theme]
 
     # ── BAND A: Masthead + Bio + 5 Live Executive KPIs (y=8..98) ──
@@ -435,9 +443,11 @@ def build_studio_svg(theme: str, stats: dict) -> str:
 
     grid_w = len(weeks) * step - gap
     grid_h = 7 * step - gap
+    glyph_defs_svg = "".join(f'<path id="{gid}" d="{d}"/>' for d, gid in _GLYPH_DEFS.items())
 
-    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="900" height="540" viewBox="0 0 900 540" role="img" aria-label="Pratik — Cool Impasto Engineering Overview">
+    return f'''<svg xmlns="http://www.w3.org/2000/svg" width="900" height="540" viewBox="0 0 900 540" role="img" aria-label="Pratik: Cool Impasto Engineering Overview">
   <defs>
+    {glyph_defs_svg}
     <style>
       @keyframes waterCellGlint {{
         0%, 78%, 100% {{ filter: brightness(1); }}
